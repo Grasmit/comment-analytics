@@ -1,7 +1,8 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, MetaData, Numeric, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, MetaData, Numeric, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -78,3 +79,36 @@ class Comment(Base):
     # Hash of the normalized text, used to detect edited comments.
     text_hash: Mapped[str] = mapped_column(index=True)
     likes: Mapped[int | None]
+    first_seen_run: Mapped[int] = mapped_column(
+        ForeignKey("pipeline_runs.run_id"), index=True
+    )
+    last_seen_run: Mapped[int] = mapped_column(
+        ForeignKey("pipeline_runs.run_id"), index=True
+    )
+
+
+class PipelineRun(Base):
+    __tablename__ = "pipeline_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('running', 'succeeded', 'failed')", name="status"),
+    )
+
+    run_id: Mapped[int] = mapped_column(primary_key=True)
+    delivery_path: Mapped[str]
+    status: Mapped[str]
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+    stats: Mapped[dict] = mapped_column(JSONB, default=dict)  # counts per step
+
+
+class Quarantine(Base):
+    """Source rows that could not be loaded, kept with the reason."""
+
+    __tablename__ = "quarantine"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("pipeline_runs.run_id"), index=True)
+    source_file: Mapped[str]
+    row_number: Mapped[int]
+    raw_row: Mapped[str]
+    reason_code: Mapped[str]
