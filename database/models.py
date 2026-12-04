@@ -1,0 +1,80 @@
+from datetime import date, datetime
+from decimal import Decimal
+
+from sqlalchemy import DateTime, ForeignKey, MetaData, Numeric, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    # Fixed constraint names keep Alembic migrations stable and readable.
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(table_name)s_%(column_0_name)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
+    type_annotation_map = {
+        str: Text,
+        datetime: DateTime(timezone=True),
+    }
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    product_id: Mapped[str] = mapped_column(primary_key=True)
+    product_name: Mapped[str]
+    category: Mapped[str]
+    form: Mapped[str]
+    active_ingredient: Mapped[str]
+    launch_date: Mapped[date | None]
+
+
+# For campaigns, posts and comments the parent id is stored twice: *_raw is the
+# value as delivered, the foreign key is NULL when the parent does not exist.
+# This keeps orphan rows instead of rejecting them.
+class Campaign(Base):
+    __tablename__ = "campaigns"
+
+    campaign_id: Mapped[str] = mapped_column(primary_key=True)
+    product_id: Mapped[str | None] = mapped_column(
+        ForeignKey("products.product_id"), index=True
+    )
+    product_id_raw: Mapped[str]
+    campaign_name: Mapped[str]
+    start_date: Mapped[date | None]
+    end_date: Mapped[date | None]
+    budget_eur: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    target_age: Mapped[str | None]
+
+
+class Post(Base):
+    __tablename__ = "posts"
+
+    post_id: Mapped[str] = mapped_column(primary_key=True)
+    campaign_id: Mapped[str | None] = mapped_column(
+        ForeignKey("campaigns.campaign_id"), index=True
+    )
+    campaign_id_raw: Mapped[str]
+    platform: Mapped[str]
+    published_at: Mapped[datetime | None]
+    impressions: Mapped[int | None]
+    likes: Mapped[int | None]
+
+
+class Comment(Base):
+    __tablename__ = "comments"
+
+    comment_id: Mapped[str] = mapped_column(primary_key=True)
+    post_id: Mapped[str | None] = mapped_column(ForeignKey("posts.post_id"), index=True)
+    post_id_raw: Mapped[str]
+    author_hash: Mapped[str]  # salted hash; the real handle is never stored
+    created_at: Mapped[datetime | None]
+    edited_at: Mapped[datetime | None]
+    text_raw: Mapped[str]  # exactly as delivered, never modified
+    # Hash of the normalized text, used to detect edited comments.
+    text_hash: Mapped[str] = mapped_column(index=True)
+    likes: Mapped[int | None]
