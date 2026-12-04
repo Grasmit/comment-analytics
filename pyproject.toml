@@ -1,0 +1,10 @@
+[project]
+name = "comment-insighter"
+version = "0.1.0"
+description = "User comment analytics project"
+readme = "README.md"
+authors = [
+    { name = "Grasmit", email = "grasmitkatharotiya0304@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = []
