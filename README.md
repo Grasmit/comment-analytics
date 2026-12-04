@@ -17,10 +17,19 @@ uv sync                     # install dependencies
 uv run alembic upgrade head # create or update the tables
 ```
 
+Process a delivery (one folder per run):
+
+```bash
+uv run python main.py raw-data/delivery_1
+```
+
+Each run is recorded in `pipeline_runs` with its status and row counts.
+
 ## Data model
 
-The first four tables mirror the CSV files. Later tables (runs, quarantine, openFDA
-cache, classifications) are added by their own migrations as the pipeline grows.
+The first four tables mirror the CSV files. `pipeline_runs` and `quarantine` belong to
+the pipeline (below). Later tables (openFDA cache, classifications) are added by their
+own migrations as the pipeline grows.
 
 ```mermaid
 erDiagram
@@ -43,6 +52,35 @@ Design decisions:
   Source formats such as German `25.000` or `dd.mm.yyyy` are converted by the pipeline, not the database.
 - **Privacy.** Only a salted hash of the author handle is stored.
 
+## Pipeline
+
+A run takes one delivery folder and runs its steps in order. So far there is one step.
+
+**Extract** reads each CSV and checks every row for a usable id. It never changes a
+value and writes only rejected rows. A file missing from a delivery counts as not
+delivered. Each row goes one of three ways:
+
+- valid: kept for the next step
+- exact duplicate: same id and every column equal, counted and dropped
+- quarantined: saved in `quarantine` with the raw row, its record number and a reason
+
+Empty cells are fine. Only the id must have a value. Extra columns in a file are not
+stored. They are logged and listed in the run stats.
+
+Quarantine reasons (`pipeline/reasons.py`):
+
+| Reason | Meaning |
+|--------|---------|
+| `missing_id` | No usable primary key, so the row cannot be tracked |
+| `malformed_row` | Has an id but fails the row schema, for example too few cells |
+| `conflicting_duplicate` | Same id, different content, no edit time to tell which is newer |
+| `superseded_by_edit` | Older version of a comment that was edited later |
+
+When one file holds the same id twice with different content, the row with the later
+`edited_at` wins and the other goes to quarantine. A tie or an unreadable date keeps
+the first row. Record numbers count CSV records after the header, not editor lines,
+because a comment can contain a line break.
+
 ## Project layout
 
 | Path | Purpose |
@@ -52,3 +90,9 @@ Design decisions:
 | `database/models.py` | Table definitions (SQLAlchemy) |
 | `database/migrations/` | Alembic migrations, one file per schema change |
 | `settings.py` | Reads `DATABASE_URL` from `.env` |
+| `main.py` | Command line entry: runs the pipeline on one delivery folder |
+| `pipeline/base.py` | `Step`, `Pipeline` and the run record |
+| `pipeline/extract.py` | Extract step: reads, checks and sorts rows |
+| `pipeline/schemas.py` | Row shape per CSV file |
+| `pipeline/reasons.py` | Quarantine reason codes |
+| `utils/dates.py` | Reads the date formats found in the deliveries |
