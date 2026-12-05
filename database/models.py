@@ -82,9 +82,8 @@ class Comment(Base):
     first_seen_run: Mapped[int] = mapped_column(
         ForeignKey("pipeline_runs.run_id"), index=True
     )
-    last_seen_run: Mapped[int] = mapped_column(
-        ForeignKey("pipeline_runs.run_id"), index=True
-    )
+    # Not indexed: it changes on every run, and an index would block in-place (HOT) updates.
+    last_seen_run: Mapped[int] = mapped_column(ForeignKey("pipeline_runs.run_id"))
 
 
 class PipelineRun(Base):

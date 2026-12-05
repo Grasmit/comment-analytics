@@ -4,6 +4,7 @@ from pathlib import Path
 
 from pipeline.base import Pipeline
 from pipeline.extract import ExtractStep
+from pipeline.load import LoadStep
 
 
 def main() -> None:
@@ -15,7 +16,7 @@ def main() -> None:
         parser.error(f"not a folder: {args.delivery}")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    Pipeline(steps=[ExtractStep()]).run(args.delivery)
+    Pipeline(steps=[ExtractStep(), LoadStep()]).run(args.delivery)
 
 
 if __name__ == "__main__":

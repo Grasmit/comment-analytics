@@ -81,6 +81,44 @@ When one file holds the same id twice with different content, the row with the l
 the first row. Record numbers count CSV records after the header, not editor lines,
 because a comment can contain a line break.
 
+**Load** reads the same folder again, cleans every valid row (see Cleaning) and writes it
+in one transaction, so a failed load leaves no half-written tables. Parents are written
+before children: products, campaigns, posts, comments.
+
+- Each table is written with `INSERT ... ON CONFLICT DO UPDATE ... WHERE`. The database
+  decides per row: insert it, rewrite it, or leave it alone. Products, campaigns and posts
+  are rewritten only when a value differs, so a second run writes nothing.
+- A stored comment is replaced only when its text hash differs and its `edited_at` is
+  later than the stored one. An older copy never overwrites a newer one. A second
+  statement moves `last_seen_run` for the comments that were seen but not changed.
+  `first_seen_run` is never updated.
+- Links to parents are filled in one step at the end, for every row whose parent exists
+  now. A row whose parent arrives in a later delivery is linked then. A stored link is
+  kept on update and cleared only when the delivered parent id changes. Rows with no
+  parent stay as orphans, counted in the run stats.
+
+The research behind this design is in `docs/research/bulk-load-and-upsert.md`. With about
+3,000 rows per delivery, plain batched inserts take about a second. A staging table with
+`COPY` is worth it only above roughly 50,000 rows per table and delivery.
+
+## Cleaning
+
+`pipeline/clean.py` turns the text values from Extract into the types of the tables. It
+touches no database. Only the rules the data needed are listed.
+
+| Column | Found in the data | Stored as |
+|--------|-------------------|-----------|
+| Timestamps (`created_at`, `edited_at`, `published_at`) | ISO with and without seconds, ISO with `T` and `Z`, `dd.mm.yyyy hh:mm`, `mm/dd/yyyy hh:mm AM/PM`, Unix seconds | UTC `timestamptz`. Times without a zone are read as UTC. |
+| Dates (`launch_date`, `start_date`, `end_date`) | ISO, `dd.mm.yyyy` | `date`. Dotted dates are day first. |
+| `budget_eur`, `impressions`, `likes` | German thousands dot (`25.000`, `86.073`) | `25.000` is 25000. A dot with exactly three digits after it is a thousands mark. |
+| Empty `impressions`, `edited_at` | Empty cell | `NULL`, never 0 |
+| `platform` | 12 spellings (`YT`, `youtube`, `FB`, `IG` and others) | `YouTube`, `Facebook`, `TikTok`, `Instagram`. An unknown name is kept and logged. |
+| Comment text | HTML entities (`&lt;3`), text saved in the wrong encoding (`verÃ¤ndert`) | `text_raw` is stored as delivered. For `text_hash` the text is decoded once, repaired with `ftfy`, put in Unicode NFC form and trimmed. |
+| Author | `author_handle` | A salted hash (HMAC-SHA256). The handle is never stored. |
+
+A value that is not empty but cannot be read is stored as `NULL` and logged with the row
+id. The row is not dropped, because the comment text matters more than its date.
+
 ## Project layout
 
 | Path | Purpose |
@@ -95,4 +133,7 @@ because a comment can contain a line break.
 | `pipeline/extract.py` | Extract step: reads, checks and sorts rows |
 | `pipeline/schemas.py` | Row shape per CSV file |
 | `pipeline/reasons.py` | Quarantine reason codes |
+| `pipeline/clean.py` | Cleaning rules per table |
+| `pipeline/load.py` | Load step: upserts, edit rule for comments, parent links |
 | `utils/dates.py` | Reads the date formats found in the deliveries |
+| `utils/numbers.py` | Reads amounts and counts, including the German thousands dot |

@@ -8,9 +8,11 @@
 
 ## Corrections
 
-**1. Database port open to the network.** The compose file Claude wrote published Postgres on all interfaces. An automated security review caught it after my first commit. Now bound to `127.0.0.1`. Commit: tbd.
+**1. Database port open to the network.** The compose file Claude wrote published Postgres on all interfaces. An automated security review caught it. Now bound to `127.0.0.1`. Commit: 545b8ff.
 
-**2. A one-minute database connection.** `.env.example` used `localhost`. With the port bound to IPv4 only, every new connection waited about 60 seconds for IPv6 to time out first, so Alembic and the pipeline looked frozen. I found it with a stack dump and then a timing test (60.6 s against 0.1 s). Switched to `127.0.0.1`. Commit: tbd.
+**2. A one-minute database connection.** `.env.example` used `localhost`. With the port bound to IPv4 only, every new connection waited about 60 seconds for IPv6 to time out first, so Alembic and the pipeline looked frozen. I found it with a stack dump and then a timing test (60.6 s against 0.1 s). Switched to `127.0.0.1` and wrote the reason into `.env.example`. Commit: 3dcaa22.
+
+**3. A load step that rewrote every row twice.** Claude's first Load step fetched the stored rows into Python, sorted comments into new, edited and unchanged there, and set every parent link to NULL on each upsert, so the link step had to write it again. I found the code immature and had the upsert pattern researched against the PostgreSQL 17 and SQLAlchemy docs. Now the database decides with `ON CONFLICT DO UPDATE ... WHERE`, unchanged rows are not written, links are kept, and the index on `last_seen_run` is dropped because it blocked in-place updates. Commit: tbd.
 
 ## Decisions against AI advice
 
