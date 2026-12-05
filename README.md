@@ -101,6 +101,27 @@ The research behind this design is in `docs/research/bulk-load-and-upsert.md`. W
 3,000 rows per delivery, plain batched inserts take about a second. A staging table with
 `COPY` is worth it only above roughly 50,000 rows per table and delivery.
 
+**Enrich** looks up, for each active ingredient, the reactions most often reported to
+the FDA (openFDA drug adverse events). It runs only for ingredients that have no stored
+reactions yet and never fetches again, so a second run makes no API calls.
+
+- `pipeline/enrich.py` maps each ingredient to its openFDA substance name with a small
+  lookup (`Diphenhydramine HCl 50 mg` is `DIPHENHYDRAMINE HYDROCHLORIDE`). A new
+  ingredient without an entry is skipped and logged.
+- The query searches `patient.drug.activesubstance.activesubstancename.exact` and counts
+  `patient.reaction.reactionmeddrapt.exact`. `.exact` matches the whole substance name
+  and counts whole terms. Without it, `DRY MOUTH` would be counted as `DRY` and `MOUTH`.
+  The reported substance is used, not the `openfda.generic_name` annotation, because
+  openFDA adds that annotation only to the reports it could match.
+- It fetches the top 100 terms, drops terms that describe use rather than a reaction
+  (`OFF LABEL USE`, `DRUG INEFFECTIVE`, `CONDITION AGGRAVATED` and four `PRODUCT ...`
+  terms) and stores the top 10 in `ingredient_reactions`.
+- **What the numbers mean.** A report lists every drug the patient took, and a reaction
+  is counted for all of them. So the count means "reported together with this
+  ingredient", not "caused by it". That is why diseases such as `CHRONIC KIDNEY DISEASE`
+  can appear for calcium carbonate.
+- If openFDA fails, nothing is stored for that ingredient and the next run tries again.
+
 ## Cleaning
 
 `pipeline/clean.py` turns the text values from Extract into the types of the tables. It
@@ -135,5 +156,6 @@ id. The row is not dropped, because the comment text matters more than its date.
 | `pipeline/reasons.py` | Quarantine reason codes |
 | `pipeline/clean.py` | Cleaning rules per table |
 | `pipeline/load.py` | Load step: upserts, edit rule for comments, parent links |
+| `pipeline/enrich.py` | Enrich step: openFDA reactions per active ingredient |
 | `utils/dates.py` | Reads the date formats found in the deliveries |
 | `utils/numbers.py` | Reads amounts and counts, including the German thousands dot |

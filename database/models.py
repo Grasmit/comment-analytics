@@ -86,6 +86,19 @@ class Comment(Base):
     last_seen_run: Mapped[int] = mapped_column(ForeignKey("pipeline_runs.run_id"))
 
 
+class IngredientReaction(Base):
+    """Top reactions reported to openFDA for an active ingredient. Fetched once, then cached."""
+
+    __tablename__ = "ingredient_reactions"
+
+    active_ingredient: Mapped[str] = mapped_column(primary_key=True)  # as in products
+    reaction: Mapped[str] = mapped_column(primary_key=True)  # MedDRA term, e.g. NAUSEA
+    openfda_substance: Mapped[str]  # the name searched in openFDA
+    report_count: Mapped[int]
+    rank: Mapped[int]  # 1 = most reported
+    fetched_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
 class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
     __table_args__ = (
