@@ -5,12 +5,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
+from sqlalchemy.orm import Session
 
 from database.models import Quarantine
-from database.session import SessionLocal
-from pipeline.base import Run, Step
 from pipeline.reasons import Reason
-from pipeline.schemas import CampaignRow, CommentRow, PostRow, ProductRow
+from pipeline.schemas import ID_FIELDS, CampaignRow, CommentRow, PostRow, ProductRow
 from utils.dates import parse_timestamp
 
 log = logging.getLogger(__name__)
@@ -61,6 +60,14 @@ def _newer(old_raw: dict, new_raw: dict) -> str | None:
     return "new" if new_time > old_time else "old"
 
 
+def _reject_reason(raw: dict, id_column: str, error: ValidationError) -> Reason:
+    if not (raw.get(id_column) or "").strip():
+        return Reason.MISSING_ID
+    if any(e["loc"] and e["loc"][0] in ID_FIELDS for e in error.errors()):
+        return Reason.INVALID_ID
+    return Reason.MALFORMED_ROW
+
+
 def read_file(path: Path, schema: type[BaseModel], id_column: str) -> FileResult:
     result = FileResult()
     kept: dict[str, tuple[int, dict, BaseModel]] = {}
@@ -80,10 +87,8 @@ def read_file(path: Path, schema: type[BaseModel], id_column: str) -> FileResult
             result.input_rows += 1
             try:
                 row = schema.model_validate(raw)
-            except ValidationError:
-                has_id = (raw.get(id_column) or "").strip()
-                code = Reason.MALFORMED_ROW if has_id else Reason.MISSING_ID
-                result.rejects.append(Reject(number, _as_json(raw), code))
+            except ValidationError as error:
+                result.rejects.append(Reject(number, _as_json(raw), _reject_reason(raw, id_column, error)))
                 continue
 
             key = getattr(row, id_column)
@@ -132,34 +137,27 @@ def _as_json(raw: dict) -> str:
     return json.dumps(raw, ensure_ascii=False)
 
 
-class ExtractStep(Step):
-    name = "extract"
-
-    def run(self, run: Run) -> None:
-        results = read_delivery(run.delivery)
-
-        with SessionLocal.begin() as session:
-            for table, result in results.items():
-                session.add_all(
-                    Quarantine(
-                        run_id=run.id,
-                        source_file=f"{table}.csv",
-                        row_number=r.row_number,
-                        raw_row=r.raw_row,
-                        reason_code=r.reason_code.value,
-                    )
-                    for r in result.rejects
-                )
-
-        run.stats["extract"] = {}
-        for table, result in results.items():
-            if not result.reconciles():
-                raise RuntimeError(f"{table}: input rows do not add up")
-            run.stats["extract"][table] = {
-                "input": result.input_rows,
-                "valid": len(result.rows),
-                "quarantined": len(result.rejects),
-                "exact_duplicates": result.exact_duplicates,
-                "extra_columns": result.extra_columns,
-            }
-            log.info("run %s: %s %s", run.id, table, run.stats["extract"][table])
+def write_quarantine(session: Session, results: dict[str, FileResult], run_id: int) -> dict:
+    """Store the rejected rows and return the extract stats per file."""
+    stats = {}
+    for table, result in results.items():
+        if not result.reconciles():
+            raise RuntimeError(f"{table}: input rows do not add up")
+        session.add_all(
+            Quarantine(
+                run_id=run_id,
+                source_file=f"{table}.csv",
+                row_number=r.row_number,
+                raw_row=r.raw_row,
+                reason_code=r.reason_code.value,
+            )
+            for r in result.rejects
+        )
+        stats[table] = {
+            "input": result.input_rows,
+            "valid": len(result.rows),
+            "quarantined": len(result.rejects),
+            "exact_duplicates": result.exact_duplicates,
+            "extra_columns": result.extra_columns,
+        }
+    return stats

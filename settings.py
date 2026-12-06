@@ -11,6 +11,16 @@ class Settings(BaseSettings):
     # A blank or short salt would make the author hashes easy to reverse.
     author_hash_salt: str = Field(min_length=16)
 
+    # Id format per entity: prefix and number of digits. Delivered ids are normalized to it
+    # (trim, upper case, zero-pad), e.g. product "P1" -> "P01". An id that cannot be brought
+    # into this format sends its row to quarantine.
+    id_formats: dict[str, tuple[str, int]] = {
+        "product": ("P", 2),
+        "campaign": ("C", 2),
+        "post": ("PO", 4),
+        "comment": ("CM", 6),
+    }
+
     # Classify step. The keys are optional so steps that do not classify run without them.
     # SecretStr keeps them out of logs.
     jev_api_key: SecretStr | None = None
