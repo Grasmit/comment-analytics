@@ -1,0 +1,25 @@
+{# Small pieces shared by the pages. #}
+
+{# Why a comment is flagged. #}
+{% set FLAG_COLORS = {"jev": "primary", "keyword": "warning", "llm": "info", "failsafe": "danger"} %}
+
+{% macro flag_badge(source) -%}
+  <span class="badge text-bg-{{ FLAG_COLORS.get(source, 'secondary') }}">{{ source or "none" }}</span>
+{%- endmacro %}
+
+{% macro pct(x) -%}
+  {{ "%.0f%%"|format(100 * x) if x is not none else "–" }}
+{%- endmacro %}
+
+{# A number with a title; the call body is the small note under it. #}
+{% macro stat_card(title, value) -%}
+  <div class="col">
+    <div class="card h-100">
+      <div class="card-body">
+        <h2 class="card-subtitle h6 text-body-secondary">{{ title }}</h2>
+        <p class="display-6 mb-1">{{ value }}</p>
+        <div class="small">{{ caller() if caller }}</div>
+      </div>
+    </div>
+  </div>
+{%- endmacro %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+
+{% block content %}
+<p class="text-body-secondary">Current label of every comment. A side-effect flag marks a possible side effect for a person to review, not a confirmed case.</p>
+
+<section class="card mb-4">
+  <div class="card-header">Sentiment per campaign</div>
+  <div class="card-body">
+    <canvas id="sentiment-chart" height="110"></canvas>
+  </div>
+  <table class="table table-sm table-hover mb-0">
+    <thead>
+      <tr><th>Campaign</th><th>Product</th><th class="text-end">Positive</th><th class="text-end">Neutral</th><th class="text-end">Negative</th><th class="text-end">Comments</th></tr>
+    </thead>
+    <tbody>
+      {% for c in campaigns %}
+      <tr>
+        <td>{{ c.campaign_id }} · {{ c.campaign_name }}</td>
+        <td>{{ c.product_name }}</td>
+        <td class="text-end">{{ c.positive }}</td>
+        <td class="text-end">{{ c.neutral }}</td>
+        <td class="text-end">{{ c.negative }}</td>
+        <td class="text-end">{{ c.total }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<h2 class="h5">Side effects per product, next to openFDA</h2>
+<p class="text-body-secondary">openFDA counts reports that list the ingredient together with the reaction: "reported with", not "caused by".</p>
+
+<div class="row row-cols-1 row-cols-lg-3 g-3">
+  {% for p in products %}
+  <div class="col">
+    <div class="card h-100">
+      <div class="card-body">
+        <h3 class="card-title h5">{{ p.product_name }} <small class="text-body-secondary">{{ p.category }}</small></h3>
+        <p class="card-subtitle text-body-secondary small">{{ p.active_ingredient }}</p>
+        <p class="mt-3 mb-0">
+          <span class="display-6">{{ p.flagged }}</span> flagged of {{ p.comments }} comments
+          {% if p.comments %}({{ "%.0f"|format(100 * p.flagged / p.comments) }}%){% endif %}
+        </p>
+        <a class="small" href="/review?product={{ p.product_id }}">Review these comments</a>
+      </div>
+      <table class="table table-sm mb-0">
+        <thead><tr><th class="text-end">#</th><th>openFDA top reaction</th><th class="text-end">Reports</th></tr></thead>
+        <tbody>
+          {% for r in reactions[p.active_ingredient] %}
+          <tr><td class="text-end">{{ r.rank }}</td><td>{{ r.reaction|title }}</td><td class="text-end">{{ "{:,}".format(r.report_count) }}</td></tr>
+          {% else %}
+          <tr><td colspan="3" class="text-body-secondary">No openFDA data for this ingredient.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script id="sentiment-data" type="application/json">{{ campaigns | tojson }}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"
+        integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG"
+        crossorigin="anonymous"></script>
+<script src="/static/charts.js"></script>
+{% endblock %}

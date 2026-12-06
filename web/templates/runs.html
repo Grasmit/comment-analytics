@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Pipeline runs{% endblock %}
+
+{% block content %}
+<p class="text-body-secondary">One row per run. A repeated delivery writes nothing and classifies only comments that are new, edited, or failed last time.</p>
+
+{% set STATUS_COLORS = {"succeeded": "success", "failed": "danger", "running": "secondary"} %}
+
+<div class="card">
+  <table class="table table-sm table-hover align-top mb-0">
+    <thead>
+      <tr>
+        <th class="text-end">Run</th><th>Delivery</th><th>Status</th><th>Started</th>
+        <th class="text-end">Comments new / edited / unchanged</th><th class="text-end">Quarantined</th>
+        <th class="text-end">Classified</th><th class="text-end">Jev asked / reused</th><th class="text-end">Flagged</th><th>Stats</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in runs %}
+      {% set comments = r.stats.get("load", {}).get("comments", {}) %}
+      {% set extract = r.stats.get("extract", {}) %}
+      {% set classify = r.stats.get("classify", {}) %}
+      <tr>
+        <td class="text-end">{{ r.run_id }}</td>
+        <td>{{ r.delivery_path }}</td>
+        <td><span class="badge text-bg-{{ STATUS_COLORS.get(r.status, 'secondary') }}">{{ r.status }}</span></td>
+        <td class="text-nowrap">{{ r.started_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td class="text-end">{{ comments.get("inserted", "–") }} / {{ comments.get("edited", "–") }} / {{ comments.get("unchanged", "–") }}</td>
+        <td class="text-end">{{ extract.values() | map(attribute="quarantined") | sum if extract else "–" }}</td>
+        <td class="text-end">{{ classify.get("band_A", 0) + classify.get("band_B", 0) + classify.get("band_C", 0) + classify.get("band_C+", 0) if classify else "–" }}</td>
+        <td class="text-end">{{ classify.get("jev_asked", "–") }} / {{ classify.get("jev_reused", "–") }}</td>
+        <td class="text-end">{{ classify.get("flagged", "–") }}</td>
+        <td><details><summary class="small">json</summary><pre class="small mb-0">{{ r.stats | tojson(indent=2) }}</pre></details></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

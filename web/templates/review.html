@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import flag_badge %}
+{% block title %}Needs review{% endblock %}
+
+{% block content %}
+<p class="text-body-secondary">
+  {{ items|length }} comments flagged as a possible side effect. The badge says why:
+  {{ flag_badge("jev") }} screener score, {{ flag_badge("keyword") }} side-effect word,
+  {{ flag_badge("llm") }} the LLM read one, {{ flag_badge("failsafe") }} a model did not answer.
+</p>
+
+<form class="row g-2 align-items-end mb-3" method="get">
+  <div class="col-auto">
+    <label class="form-label small" for="product">Product</label>
+    <select class="form-select form-select-sm" id="product" name="product">
+      <option value="">All products</option>
+      {% for p in products %}
+      <option value="{{ p.product_id }}" {{ 'selected' if p.product_id == product }}>{{ p.product_name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <label class="form-label small" for="source">Flag source</label>
+    <select class="form-select form-select-sm" id="source" name="source">
+      <option value="">All sources</option>
+      {% for s in sources %}<option {{ 'selected' if s == source }}>{{ s }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-sm btn-primary" type="submit">Filter</button>
+  </div>
+</form>
+
+<div class="card">
+  <table class="table table-sm table-hover align-top mb-0">
+    <thead>
+      <tr><th>Comment</th><th>Reason</th><th>Flag</th><th class="text-end">Jev</th><th>Product · campaign · post</th><th>Posted</th></tr>
+    </thead>
+    <tbody>
+      {% for i in items %}
+      <tr>
+        <td><small class="text-body-secondary">{{ i.comment_id }}</small><br>{{ i.input_text }}</td>
+        <td>{{ i.reason }}<br><small class="text-body-secondary">{{ i.topic }} · {{ i.sentiment }}</small></td>
+        <td>{{ flag_badge(i.flag_source) }}<br><small class="text-body-secondary">band {{ i.band }}</small></td>
+        <td class="text-end">{{ "%.2f"|format(i.jev_score) if i.jev_score is not none else "–" }}</td>
+        <td>
+          {% if i.post_id %}
+            {{ i.product_name or "unknown product" }}<br>
+            <small class="text-body-secondary">{{ i.campaign_id }} {{ i.campaign_name }} · {{ i.post_id }} {{ i.platform }}</small>
+          {% else %}
+            <small class="text-body-secondary">unknown post{% if i.missing_post_id %} ({{ i.missing_post_id }}){% endif %}</small>
+          {% endif %}
+        </td>
+        <td class="text-nowrap"><small>{{ i.created_at.strftime("%Y-%m-%d") if i.created_at else "–" }}</small></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="text-body-secondary">No flagged comments for this filter.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
