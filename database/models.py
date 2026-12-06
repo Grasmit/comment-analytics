@@ -178,6 +178,42 @@ class Classification(Base):
     classified_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
+class EvaluationRun(Base):
+    """One evaluation of the current labels against a hand-labelled file."""
+
+    __tablename__ = "evaluation_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    evaluated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    labels_file: Mapped[str]
+    labels_hash: Mapped[str]  # sha256 of the label file: did the gold labels change?
+    config_hash: Mapped[str | None]  # of the labels evaluated: did the classify config change?
+    n: Mapped[int]  # labelled comments found in the database
+    metrics: Mapped[dict] = mapped_column(JSONB)
+
+
+class EvaluationItem(Base):
+    """One labelled comment in one evaluation: a copy of the gold label next to the prediction."""
+
+    __tablename__ = "evaluation_items"
+
+    evaluation_id: Mapped[int] = mapped_column(ForeignKey("evaluation_runs.id"), primary_key=True)
+    comment_id: Mapped[str] = mapped_column(ForeignKey("comments.comment_id"), primary_key=True)
+    classification_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("classifications.id"))
+    gold_topic: Mapped[str]
+    gold_sentiment: Mapped[str]
+    gold_flag: Mapped[bool]
+    pred_topic: Mapped[str]
+    pred_sentiment: Mapped[str]
+    pred_flag: Mapped[bool]
+    band: Mapped[str]
+    flag_source: Mapped[str | None]
+    jev_score: Mapped[float | None]
+    keyword_hit: Mapped[str | None]
+    # A false alarm the safety rules ask for (pregnancy, child, dose), not a model error.
+    by_design: Mapped[bool]
+
+
 class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
     __table_args__ = (
