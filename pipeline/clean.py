@@ -82,7 +82,7 @@ def clean_campaign(row: CampaignRow) -> dict:
     where = f"campaign {row.campaign_id}"
     return {
         "campaign_id": row.campaign_id,
-        "product_id_raw": row.product_id.strip(),
+        "product_id": row.product_id,
         "campaign_name": row.campaign_name.strip(),
         "start_date": _optional(parse_date, row.start_date, f"{where} start_date"),
         "end_date": _optional(parse_date, row.end_date, f"{where} end_date"),
@@ -95,7 +95,7 @@ def clean_post(row: PostRow) -> dict:
     where = f"post {row.post_id}"
     return {
         "post_id": row.post_id,
-        "campaign_id_raw": row.campaign_id.strip(),
+        "campaign_id": row.campaign_id,
         "platform": clean_platform(row.platform),
         "published_at": _optional(parse_timestamp, row.published_at, f"{where} published_at"),
         "impressions": _optional(parse_count, row.impressions, f"{where} impressions"),
@@ -109,7 +109,7 @@ def clean_comment(row: CommentRow, salt: str) -> dict:
         log.warning("%s: text may be encoded twice", where)
     return {
         "comment_id": row.comment_id,
-        "post_id_raw": row.post_id.strip(),
+        "post_id": row.post_id,
         "author_hash": hash_author(row.author_handle, salt),
         "created_at": _optional(parse_timestamp, row.created_at, f"{where} created_at"),
         "edited_at": _optional(parse_timestamp, row.edited_at, f"{where} edited_at"),

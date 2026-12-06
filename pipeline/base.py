@@ -38,7 +38,7 @@ class Pipeline:
             for step in self.steps:
                 log.info("run %s: step %s", run.id, step.name)
                 step.run(run)
-        except Exception:
+        except BaseException:  # also Ctrl+C, so an interrupted run is not left "running"
             self._finish(run, "failed")
             raise
         self._finish(run, "succeeded")

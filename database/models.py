@@ -43,9 +43,8 @@ class Product(Base):
     launch_date: Mapped[date | None]
 
 
-# For campaigns, posts and comments the parent id is stored twice: *_raw is the
-# value as delivered, the foreign key is NULL when the parent does not exist.
-# This keeps orphan rows instead of rejecting them.
+# For campaigns, posts and comments the parent link is NULL when the parent does not exist
+# (yet). The delivered parent id then waits in unresolved_links. Orphan rows are kept.
 class Campaign(Base):
     __tablename__ = "campaigns"
 
@@ -53,7 +52,6 @@ class Campaign(Base):
     product_id: Mapped[str | None] = mapped_column(
         ForeignKey("products.product_id"), index=True
     )
-    product_id_raw: Mapped[str]
     campaign_name: Mapped[str]
     start_date: Mapped[date | None]
     end_date: Mapped[date | None]
@@ -68,7 +66,6 @@ class Post(Base):
     campaign_id: Mapped[str | None] = mapped_column(
         ForeignKey("campaigns.campaign_id"), index=True
     )
-    campaign_id_raw: Mapped[str]
     platform: Mapped[str]
     published_at: Mapped[datetime | None]
     impressions: Mapped[int | None]
@@ -80,7 +77,6 @@ class Comment(Base):
 
     comment_id: Mapped[str] = mapped_column(primary_key=True)
     post_id: Mapped[str | None] = mapped_column(ForeignKey("posts.post_id"), index=True)
-    post_id_raw: Mapped[str]
     author_hash: Mapped[str]  # salted hash; the real handle is never stored
     created_at: Mapped[datetime | None]
     edited_at: Mapped[datetime | None]
@@ -93,6 +89,23 @@ class Comment(Base):
     )
     # Not indexed: it changes on every run, and an index would block in-place (HOT) updates.
     last_seen_run: Mapped[int] = mapped_column(ForeignKey("pipeline_runs.run_id"))
+
+
+class UnresolvedLink(Base):
+    """A delivered parent id that does not exist yet. Each run retries it; once the parent
+    exists, the child's link is filled and this row is deleted."""
+
+    __tablename__ = "unresolved_links"
+    __table_args__ = (
+        CheckConstraint(
+            "child_table IN ('campaigns', 'posts', 'comments')", name="child_table"
+        ),
+    )
+
+    child_table: Mapped[str] = mapped_column(primary_key=True)
+    child_id: Mapped[str] = mapped_column(primary_key=True)
+    missing_parent_id: Mapped[str]  # normalized, e.g. PO9046
+    noted_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
 class IngredientReaction(Base):
