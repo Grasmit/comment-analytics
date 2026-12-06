@@ -1,0 +1,75 @@
+# Side-effect keyword net: a safety net under Jev. A hit in band C sends the comment to C+,
+# which is always flagged. A false alarm is fine; a miss is not, so terms are broad.
+#
+# Matching (keyword_net.py):
+# - Case-insensitive. A term that starts with a letter must start a word and may continue:
+#   "nause" matches "nauseous", but "brenn" does not match inside "Sodbrennen".
+# - Emoji match anywhere.
+# - not_for: product ids whose treated condition the group names. For those products the
+#   word is usually praise ("stopped my itching"), so the group is skipped. A comment
+#   without a known product is checked against every group.
+#
+# Groups follow the top openFDA reactions stored by the enrich step (ingredient_reactions),
+# in everyday English and German words, plus what the brief asks to catch.
+
+groups:
+  general:
+    terms: [side effect, side-effect, adverse, reaction, allerg, intoleran,
+            nebenwirkung, reaktion, unverträglich, vertrag ich nicht, nicht vertragen]
+
+  nausea_vomiting:  # openFDA: NAUSEA, VOMITING
+    terms: [nause, sick, vomit, throw up, threw up, throwing up, puke,
+            übel, mir ist schlecht, mir war schlecht, mir wurde schlecht,
+            erbrech, erbroch, übergeb, kotz, "🤢", "🤮"]
+
+  stomach_bowel:  # openFDA: DIARRHOEA
+    terms: [diarrh, constipat, stomach ache, stomachache, stomach pain, cramp, bloat,
+            durchfall, verstopf, bauchschmerz, magenschmerz, bauchweh, krampf, blähung]
+
+  pain_headache:  # openFDA: HEADACHE, PAIN, ARTHRALGIA
+    terms: [headache, migraine, pain, ache, joint,
+            kopfschmerz, kopfweh, migräne, schmerz, gelenk, "🤕"]
+
+  skin:  # openFDA: RASH
+    terms: [rash, hives, swell, swollen, sting, redness, blister, peel, irritat,
+            ausschlag, quaddel, schwell, geschwoll, rötung, gerötet, bläschen,
+            pustel, schupp, gereizt]
+
+  burning:  # Gastrelle treats heartburn: "the burning is back" means it wore off.
+    not_for: [P02]
+    terms: [burn, brenn, brannte]
+
+  itch:  # openFDA: PRURITUS. Dermolyx treats itch.
+    not_for: [P03]
+    terms: [itch, juck]
+
+  grogginess:  # the key next-morning effect of a sleep aid, so it applies to all products
+    terms: [grogg, hangover, zombie, fog, dizz, lightheaded, light-headed,
+            benommen, kater, schwindel, matschig, neben mir, "😵", "🥴"]
+
+  tiredness:  # openFDA: FATIGUE. Calmeryn makes sleepy on purpose.
+    not_for: [P01]
+    terms: [tired, drows, sleepy, fatigue, exhaust, müde, schläfrig, erschöpf, schlapp]
+
+  sleep_mood:
+    terms: [nightmare, bad dream, restless, anxious, palpitat, heart racing,
+            albtraum, alptraum, unruhig, herzrasen, herzklopfen]
+
+  sleeplessness:  # Calmeryn treats sleeplessness.
+    not_for: [P01]
+    terms: [insomnia, can't sleep, cannot sleep, couldn't sleep, schlaflos,
+            kann nicht schlafen, konnte nicht schlafen]
+
+  heartburn:  # Gastrelle treats heartburn.
+    not_for: [P02]
+    terms: [heartburn, reflux, sodbrennen]
+
+  breathing_fever:  # openFDA: DYSPNOEA, PYREXIA
+    terms: [short of breath, breathing, breathless, fever, atemnot, luftnot, fieber, "🤒", "😷"]
+
+  special_situations:  # brief: pregnancy, children, overdose, interactions
+    # Not plain "baby": "slept like a baby" is praise for a sleep aid.
+    terms: [pregnan, breastfeed, nursing, infant, my baby, toddler, teen, overdos, double dose,
+            too many, too much, alcohol, other medic,
+            schwanger, stillzeit, stille, babys, mein baby, säugling, kleinkind, jugendlich, überdos,
+            doppelte dosis, zu viele, alkohol, andere medikament]
