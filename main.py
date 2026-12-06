@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 from pipeline.base import Pipeline
+from pipeline.classify.step import build_classify_step
 from pipeline.enrich import EnrichStep
 from pipeline.extract import ExtractStep
 from pipeline.load import LoadStep
@@ -17,7 +18,8 @@ def main() -> None:
         parser.error(f"not a folder: {args.delivery}")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    Pipeline(steps=[ExtractStep(), LoadStep(), EnrichStep()]).run(args.delivery)
+    steps = [ExtractStep(), LoadStep(), EnrichStep(), build_classify_step()]
+    Pipeline(steps=steps).run(args.delivery)
 
 
 if __name__ == "__main__":
