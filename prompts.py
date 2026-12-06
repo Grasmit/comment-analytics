@@ -35,8 +35,11 @@ For every comment return:
   dose. A missed side effect is serious; a false alarm is fine. When unsure, set true. Set
   false when the comment only says the treated condition got better or came back, or says
   there were no side effects.
-- reason: one short English sentence, at most 200 characters, that names the words in the
-  comment that decided the label.
+- reason: one short English sentence, at most 200 characters, that explains why you chose
+  this topic, sentiment and side_effect_flag. Write it in your own words for a pharmacovigilance
+  reviewer; do not repeat or translate the whole comment. Quote at most three words from the
+  comment, in quotes. Example: for "Endlich was das schnell gegen Sodbrennen hilft" write
+  'Heartburn relief came fast ("schnell"), so the product works; no unwanted symptom is mentioned.'
 
 Read each comment closely. Watch for:
 - sarcasm and jokes ("great, now I sleep 14 hours and still feel like a zombie")

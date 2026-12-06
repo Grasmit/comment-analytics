@@ -1,3 +1,15 @@
+# docker compose up: database, migrations, every delivery in raw-data/ (in name order), web report.
+# A repeated up processes the deliveries again; that writes nothing and calls no model for
+# comments that are already labelled.
+
+x-app: &app
+  build: .
+  image: comment-insights
+  env_file: .env
+  environment:
+    # Inside the network the database is "db", not 127.0.0.1 as in .env.
+    DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
 services:
   db:
     image: postgres:17-alpine
@@ -14,6 +26,33 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  migrate:
+    <<: *app
+    command: alembic upgrade head
+    depends_on:
+      db:
+        condition: service_healthy
+
+  pipeline:
+    <<: *app
+    # One run per delivery folder; stops at the first failed run.
+    command: ["sh", "-c", "for d in raw-data/delivery_*/; do python main.py \"$$d\" || exit 1; done"]
+    volumes:
+      - ./raw-data:/app/raw-data:ro
+      - ./output:/app/output
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    <<: *app
+    command: uvicorn web.app:app --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
