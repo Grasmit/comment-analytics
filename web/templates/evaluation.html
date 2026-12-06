@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pct, stat_card %}
+{% block title %}Evaluation{% endblock %}
+
+{% block content %}
+{% if not latest %}
+<div class="alert alert-info">No evaluation yet. Run <code>uv run python main.py --evaluate raw-data/labelled_sample.csv</code>.</div>
+{% else %}
+{% set m = latest.metrics %}
+{% set flag = m.side_effect_flag %}
+
+<p class="text-body-secondary">
+  Evaluation {{ latest.id }} of {{ latest.evaluated_at.strftime("%Y-%m-%d %H:%M") }}: the current labels of
+  {{ latest.n }} hand-labelled comments ({{ latest.labels_file }}).
+  With this few labelled comments every number is uncertain.
+</p>
+
+<div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 mb-4">
+  {% call stat_card("Side-effect recall", pct(flag.recall)) %}
+    {{ flag.tp }} of {{ flag.tp + flag.fn }} side effects caught
+  {% endcall %}
+  {% call stat_card("Side-effect precision", pct(flag.precision)) %}
+    {{ flag.fp }} false alarms, {{ m.false_alarms_by_design }} by design
+  {% endcall %}
+  {% call stat_card("Topic accuracy", pct(m.topic.accuracy)) %}{% endcall %}
+  {% call stat_card("Sentiment accuracy", pct(m.sentiment.accuracy)) %}{% endcall %}
+</div>
+
+<section class="card mb-4">
+  <div class="card-header">Side-effect flag per layer</div>
+  <div class="card-body small text-body-secondary">
+    What each signal catches on its own. Jev counts as a flag at score ≥ {{ m.thresholds[0] }} (bands A and B).
+    The LLM's own verdict is not stored, so it has no row.
+  </div>
+  <table class="table table-sm mb-0">
+    <thead>
+      <tr><th>Layer</th><th class="text-end">TP</th><th class="text-end">FP</th><th class="text-end">FN</th><th class="text-end">TN</th><th class="text-end">Recall</th><th class="text-end">Precision</th></tr>
+    </thead>
+    <tbody>
+      {% for name, layer in m.layers.items() %}
+      <tr>
+        <td>{{ name }}</td>
+        <td class="text-end">{{ layer.tp }}</td><td class="text-end">{{ layer.fp }}</td>
+        <td class="text-end">{{ layer.fn }}</td><td class="text-end">{{ layer.tn }}</td>
+        <td class="text-end">{{ pct(layer.recall) }}</td>
+        <td class="text-end">{{ pct(layer.precision) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card mb-4">
+  <div class="card-header">Labelled comments, disagreements first</div>
+  <table class="table table-sm align-top mb-0">
+    <thead>
+      <tr><th>Comment</th><th>Flag (gold → ours)</th><th>Topic</th><th>Sentiment</th><th>Why</th></tr>
+    </thead>
+    <tbody>
+      {% for i in items %}
+      <tr>
+        <td><small class="text-body-secondary">{{ i.comment_id }}</small><br>{{ i.input_text }}</td>
+        <td class="text-nowrap">
+          {{ i.gold_flag|lower }} → <strong>{{ i.pred_flag|lower }}</strong><br>
+          {% if i.gold_flag and not i.pred_flag %}<span class="badge text-bg-danger">missed</span>
+          {% elif i.pred_flag and not i.gold_flag and i.by_design %}<span class="badge text-bg-warning">by design</span>
+          {% elif i.pred_flag and not i.gold_flag %}<span class="badge text-bg-secondary">false alarm</span>{% endif %}
+        </td>
+        <td>{{ i.gold_topic }}{% if i.gold_topic != i.pred_topic %} → <strong>{{ i.pred_topic }}</strong>{% endif %}</td>
+        <td>{{ i.gold_sentiment }}{% if i.gold_sentiment != i.pred_sentiment %} → <strong>{{ i.pred_sentiment }}</strong>{% endif %}</td>
+        <td>
+          {{ i.reason }}<br>
+          <small class="text-body-secondary">band {{ i.band }}
+            {%- if i.jev_score is not none %} · Jev {{ "%.2f"|format(i.jev_score) }}{% endif %}
+            {%- if i.keyword_hit %} · keyword "{{ i.keyword_hit }}"{% endif %}</small>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <div class="card-header">All evaluations</div>
+  <table class="table table-sm mb-0">
+    <thead>
+      <tr><th class="text-end">#</th><th>When</th><th class="text-end">n</th><th class="text-end">Recall</th><th class="text-end">Precision</th><th class="text-end">Topic</th><th class="text-end">Sentiment</th><th>Labels hash</th><th>Config hash</th></tr>
+    </thead>
+    <tbody>
+      {% for e in evaluations %}
+      <tr>
+        <td class="text-end">{{ e.id }}</td>
+        <td>{{ e.evaluated_at.strftime("%Y-%m-%d %H:%M") }}</td>
+        <td class="text-end">{{ e.n }}</td>
+        <td class="text-end">{{ pct(e.metrics.side_effect_flag.recall) }}</td>
+        <td class="text-end">{{ pct(e.metrics.side_effect_flag.precision) }}</td>
+        <td class="text-end">{{ pct(e.metrics.topic.accuracy) }}</td>
+        <td class="text-end">{{ pct(e.metrics.sentiment.accuracy) }}</td>
+        <td><code>{{ e.labels_hash[:12] }}</code></td>
+        <td><code>{{ e.config_hash or "mixed" }}</code></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}
