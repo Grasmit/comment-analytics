@@ -40,22 +40,9 @@ writes `output/classified_comments.csv` with the columns
 
 ## How it works
 
-```mermaid
-flowchart LR
-    D[delivery folder<br/>4 CSV files] --> E
+![Pipeline flow: delivery folder, ETL, Enrich, Classify, export and web report](docs/diagrams/pipeline-flow.png)
 
-    subgraph ETL [ETL, one transaction]
-        E[Extract<br/>check rows, normalize ids] --> Q[(quarantine)]
-        E --> L[Load<br/>clean, upsert, link parents]
-    end
-
-    L --> DB[(products, campaigns,<br/>posts, comments)]
-    DB --> EN[Enrich<br/>openFDA top reactions]
-    DB --> C[Classify<br/>keyword net, Jev, band, LLM]
-    C --> CL[(classifications)]
-    CL --> CSV[output/<br/>classified_comments.csv]
-    CL --> W[Web report]
-```
+Source: [`docs/diagrams/pipeline-flow.mmd`](docs/diagrams/pipeline-flow.mmd) (Mermaid).
 
 A run processes one delivery folder in three steps.
 
@@ -71,133 +58,9 @@ A run processes one delivery folder in three steps.
 
 ### Data model
 
-```mermaid
-classDiagram
-    direction LR
+![Data model: all tables with their columns and relationships](docs/diagrams/data-model.png)
 
-    class products {
-        +text product_id PK
-        +text product_name
-        +text category
-        +text form
-        +text active_ingredient
-        +date launch_date
-    }
-    class campaigns {
-        +text campaign_id PK
-        +text product_id FK nullable
-        +text campaign_name
-        +date start_date
-        +date end_date
-        +numeric budget_eur
-        +text target_age
-    }
-    class posts {
-        +text post_id PK
-        +text campaign_id FK nullable
-        +text platform
-        +timestamptz published_at
-        +int impressions
-        +int likes
-    }
-    class comments {
-        +text comment_id PK
-        +text post_id FK nullable
-        +text author_hash
-        +timestamptz created_at
-        +timestamptz edited_at
-        +text text_raw
-        +text text_hash
-        +int likes
-        +int first_seen_run FK
-        +int last_seen_run FK
-    }
-    class unresolved_links {
-        +text child_table PK
-        +text child_id PK
-        +text missing_parent_id
-        +timestamptz noted_at
-    }
-    class ingredient_reactions {
-        +text active_ingredient PK
-        +text reaction PK
-        +text openfda_substance
-        +int report_count
-        +int rank
-        +timestamptz fetched_at
-    }
-    class classifications {
-        +bigint id PK
-        +text comment_id FK
-        +int run_id FK
-        +text text_hash
-        +text product_id FK nullable
-        +text input_text
-        +float jev_score
-        +text jev_version
-        +text keyword_hit
-        +text band
-        +text llm_model
-        +text topic
-        +text sentiment
-        +bool side_effect_flag
-        +text flag_source
-        +text reason
-        +text config_hash
-        +timestamptz classified_at
-    }
-    class pipeline_runs {
-        +int run_id PK
-        +text delivery_path
-        +text status
-        +timestamptz started_at
-        +timestamptz finished_at
-        +jsonb stats
-    }
-    class quarantine {
-        +int id PK
-        +int run_id FK
-        +text source_file
-        +int row_number
-        +text raw_row
-        +text reason_code
-    }
-    class evaluation_runs {
-        +int id PK
-        +timestamptz evaluated_at
-        +text labels_file
-        +text labels_hash
-        +text config_hash
-        +int n
-        +jsonb metrics
-    }
-    class evaluation_items {
-        +int evaluation_id PK FK
-        +text comment_id PK FK
-        +bigint classification_id FK
-        +text gold_topic
-        +text gold_sentiment
-        +bool gold_flag
-        +text pred_topic
-        +text pred_sentiment
-        +bool pred_flag
-        +bool by_design
-    }
-
-    products "1" -- "0..*" campaigns : product_id
-    campaigns "1" -- "0..*" posts : campaign_id
-    posts "1" -- "0..*" comments : post_id
-    products "1" -- "0..*" ingredient_reactions : active_ingredient
-    comments "1" -- "1..*" classifications : comment_id
-    products "1" -- "0..*" classifications : product_id
-    pipeline_runs "1" -- "0..*" classifications : run_id
-    pipeline_runs "1" -- "0..*" quarantine : run_id
-    pipeline_runs "1" -- "0..*" comments : first and last seen run
-    comments "1" -- "0..1" unresolved_links : child_id
-    evaluation_runs "1" -- "1..*" evaluation_items : evaluation_id
-    comments "1" -- "0..*" evaluation_items : comment_id
-    classifications "1" -- "0..*" evaluation_items : classification_id
-```
+Source: [`docs/diagrams/data-model.mmd`](docs/diagrams/data-model.mmd) (Mermaid).
 
 The first four classes mirror the CSV files. `unresolved_links` holds parent ids that do not
 exist yet, for campaigns and posts as well as comments. `ingredient_reactions` is linked to
@@ -445,6 +308,23 @@ all evaluations.
 
 The runs page lists every pipeline run with its counts, which is where the delivery 2 numbers
 above come from.
+
+## What I would do next with more time
+
+- Measure recall on a larger sample. I would hand-label a random sample of about 300
+  unflagged comments; finding no side effect there would bound the miss rate below about 1%
+  at 95% confidence.
+- Tune the band thresholds on that larger labelled set. Every flagged comment goes to human
+  review, and 798 of the 1,055 flags come from band B, where Jev is unsure; in the labelled
+  sample all band B flags were false alarms. Better thresholds would cut reviewer time
+  without lowering recall.
+- Add a review workflow: a `review_decisions` table for the expert's verdict, so a flag stays
+  open until a person closes it, even if the comment is edited later.
+- Add automated tests: unit tests for the id rule, the cleaning parsers and the banding rules,
+  and an integration test that runs a delivery twice against a temporary database and asserts
+  that the second run writes nothing.
+- Automate the pipeline (bonus B) with a folder watcher that starts a run for each new
+  delivery folder. Every run is already safe to repeat, so this is a small addition.
 
 ## Project layout
 
