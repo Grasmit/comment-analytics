@@ -1,0 +1,14 @@
+flowchart LR
+    D[delivery folder<br/>4 CSV files] --> E
+
+    subgraph ETL [ETL, one transaction]
+        E[Extract<br/>check rows, normalize ids] --> Q[(quarantine)]
+        E --> L[Load<br/>clean, upsert, link parents]
+    end
+
+    L --> DB[(products, campaigns,<br/>posts, comments)]
+    DB --> EN[Enrich<br/>openFDA top reactions]
+    DB --> C[Classify<br/>keyword net, Jev, band, LLM]
+    C --> CL[(classifications)]
+    CL --> CSV[output/<br/>classified_comments.csv]
+    CL --> W[Web report]
