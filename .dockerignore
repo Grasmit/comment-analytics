@@ -1,0 +1,11 @@
+# Never in the image: secrets come from .env at run time, data is mounted.
+.env
+.git
+.venv
+.vscode
+.idea
+__pycache__
+*.pyc
+output
+raw-data
+database backup
